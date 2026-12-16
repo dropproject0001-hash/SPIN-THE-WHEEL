@@ -1,0 +1,502 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 260 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'dropproject0001@gmail.com';
+    }
+
+    function hasUserDoc() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return hasUserDoc() && userDoc().active == true;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() || (isActiveUser() && userDoc().role == 'super_admin');
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (isActiveUser() && userDoc().role == 'admin');
+    }
+
+    function isStaff() {
+      return isAdmin() || (isActiveUser() && userDoc().role == 'staff');
+    }
+
+    function isTeamMember() {
+      return isStaff() || (isActiveUser() && userDoc().role == 'viewer');
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidStr(data.uid, 1, 128)
+        && isValidStr(data.displayName, 1, 120)
+        && isValidStr(data.email, 3, 200)
+        && data.role in ['super_admin', 'admin', 'staff', 'viewer']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data, customerId) {
+      return data.keys().hasAll(['customerId', 'fullName', 'contactNumber', 'normalizedPhone', 'email', 'status', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['customerId', 'fullName', 'contactNumber', 'normalizedPhone', 'email', 'status', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.customerId == customerId
+        && isValidId(data.customerId)
+        && isValidStr(data.fullName, 2, 120)
+        && isValidStr(data.contactNumber, 5, 40)
+        && isValidStr(data.normalizedPhone, 5, 40)
+        && data.email is string && data.email.size() <= 200
+        && data.status in ['active', 'suspended', 'archived']
+        && data.isDemo is bool
+        && isValidStr(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCampaign(data, campaignId) {
+      return data.keys().hasAll(['campaignId', 'name', 'description', 'startDate', 'endDate', 'status', 'qualificationMode', 'pesoPerEntry', 'productFilter', 'tiers', 'prizes', 'winnerCount', 'bonusRuleNote', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['campaignId', 'name', 'description', 'startDate', 'endDate', 'status', 'qualificationMode', 'pesoPerEntry', 'productFilter', 'tiers', 'prizes', 'winnerCount', 'bonusRuleNote', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.campaignId == campaignId
+        && isValidId(data.campaignId)
+        && isValidStr(data.name, 2, 140)
+        && data.description is string && data.description.size() <= 600
+        && isValidStr(data.startDate, 4, 40)
+        && isValidStr(data.endDate, 4, 40)
+        && data.status in ['draft', 'active', 'paused', 'closed', 'draw_pending', 'draw_completed']
+        && data.qualificationMode in ['single', 'accumulated', 'tiered']
+        && data.pesoPerEntry is number && data.pesoPerEntry >= 1 && data.pesoPerEntry <= 10000000
+        && isValidStr(data.productFilter, 1, 80)
+        && data.tiers is list && data.tiers.size() <= 20 && (data.tiers.size() == 0 || data.tiers[0] is map)
+        && data.prizes is list && data.prizes.size() == 4 && data.prizes[0] is string
+        && data.winnerCount == 4
+        && data.bonusRuleNote is string && data.bonusRuleNote.size() <= 300
+        && data.isDemo is bool
+        && isValidStr(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchase(data, purchaseId) {
+      return data.keys().hasAll(['purchaseId', 'customerId', 'customerName', 'campaignId', 'referenceNumber', 'purchaseDate', 'items', 'totalQuantity', 'totalAmount', 'baguigoldAmount', 'paymentStatus', 'verificationStatus', 'receiptRef', 'notes', 'registeredBy', 'registeredByName', 'verifiedBy', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['purchaseId', 'customerId', 'customerName', 'campaignId', 'referenceNumber', 'purchaseDate', 'items', 'totalQuantity', 'totalAmount', 'baguigoldAmount', 'paymentStatus', 'verificationStatus', 'receiptRef', 'notes', 'registeredBy', 'registeredByName', 'verifiedBy', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.purchaseId == purchaseId
+        && isValidId(data.purchaseId)
+        && isValidId(data.customerId)
+        && isValidStr(data.customerName, 1, 120)
+        && isValidId(data.campaignId)
+        && isValidStr(data.referenceNumber, 2, 100)
+        && isValidStr(data.purchaseDate, 4, 40)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && data.items[0] is map
+        && data.totalQuantity is number && data.totalQuantity >= 1 && data.totalQuantity <= 100000
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 100000000
+        && data.baguigoldAmount is number && data.baguigoldAmount >= 0 && data.baguigoldAmount <= 100000000
+        && data.paymentStatus in ['pending', 'paid', 'refunded', 'cancelled']
+        && data.verificationStatus in ['pending', 'verified', 'rejected']
+        && data.receiptRef is string && data.receiptRef.size() <= 240
+        && data.notes is string && data.notes.size() <= 400
+        && isValidStr(data.registeredBy, 1, 128)
+        && isValidStr(data.registeredByName, 1, 120)
+        && data.verifiedBy is string && data.verifiedBy.size() <= 128
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBonusEntry(data, bonusId) {
+      return data.keys().hasAll(['bonusId', 'customerId', 'customerName', 'campaignId', 'entries', 'category', 'reason', 'referenceId', 'approvalStatus', 'issuedBy', 'issuedByName', 'revokedBy', 'revokeReason', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['bonusId', 'customerId', 'customerName', 'campaignId', 'entries', 'category', 'reason', 'referenceId', 'approvalStatus', 'issuedBy', 'issuedByName', 'revokedBy', 'revokeReason', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.bonusId == bonusId
+        && isValidId(data.bonusId)
+        && isValidId(data.customerId)
+        && isValidStr(data.customerName, 1, 120)
+        && isValidId(data.campaignId)
+        && data.entries is number && data.entries >= 1 && data.entries <= 10000
+        && data.category in ['promotional', 'vip', 'special_purchase', 'event', 'admin_adjustment']
+        && isValidStr(data.reason, 3, 300)
+        && isValidStr(data.referenceId, 2, 100)
+        && data.approvalStatus in ['approved', 'revoked']
+        && isValidStr(data.issuedBy, 1, 128)
+        && isValidStr(data.issuedByName, 1, 120)
+        && data.revokedBy is string && data.revokedBy.size() <= 128
+        && data.revokeReason is string && data.revokeReason.size() <= 300
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEligibleEntry(data, entryId) {
+      return data.keys().hasAll(['entryId', 'campaignId', 'customerId', 'customerName', 'eligibleAmount', 'standardEntries', 'bonusEntries', 'totalEntries', 'calculationDetail', 'isDemo', 'lastCalculatedAt'])
+        && data.keys().hasOnly(['entryId', 'campaignId', 'customerId', 'customerName', 'eligibleAmount', 'standardEntries', 'bonusEntries', 'totalEntries', 'calculationDetail', 'isDemo', 'lastCalculatedAt'])
+        && data.entryId == entryId
+        && isValidId(data.entryId)
+        && isValidId(data.campaignId)
+        && isValidId(data.customerId)
+        && isValidStr(data.customerName, 1, 120)
+        && data.eligibleAmount is number && data.eligibleAmount >= 0
+        && data.standardEntries is number && data.standardEntries >= 0
+        && data.bonusEntries is number && data.bonusEntries >= 0
+        && data.totalEntries is number && data.totalEntries >= 0
+        && data.calculationDetail is string && data.calculationDetail.size() <= 300
+        && data.isDemo is bool
+        && data.lastCalculatedAt is timestamp;
+    }
+
+    function isValidDrawSession(data, drawId) {
+      return data.keys().hasAll(['drawId', 'drawReference', 'campaignId', 'campaignName', 'status', 'algorithmVersion', 'totalEligibleCustomers', 'totalEligibleEntries', 'selectionProof', 'prizes', 'executedBy', 'executedByName', 'isDemo', 'executedAt'])
+        && data.keys().hasOnly(['drawId', 'drawReference', 'campaignId', 'campaignName', 'status', 'algorithmVersion', 'totalEligibleCustomers', 'totalEligibleEntries', 'selectionProof', 'prizes', 'executedBy', 'executedByName', 'isDemo', 'executedAt'])
+        && data.drawId == drawId
+        && isValidId(data.drawId)
+        && isValidStr(data.drawReference, 4, 80)
+        && isValidId(data.campaignId)
+        && isValidStr(data.campaignName, 1, 140)
+        && data.status == 'completed'
+        && isValidStr(data.algorithmVersion, 1, 80)
+        && data.totalEligibleCustomers is number && data.totalEligibleCustomers >= 4
+        && data.totalEligibleEntries is number && data.totalEligibleEntries >= 4
+        && isValidStr(data.selectionProof, 16, 200)
+        && data.prizes is list && data.prizes.size() == 4 && data.prizes[0] is string
+        && isValidStr(data.executedBy, 1, 128)
+        && isValidStr(data.executedByName, 1, 120)
+        && data.isDemo is bool
+        && data.executedAt is timestamp;
+    }
+
+    function isValidDrawSnapshot(data, snapshotId) {
+      return data.keys().hasAll(['snapshotId', 'drawId', 'campaignId', 'customerId', 'customerName', 'standardEntries', 'bonusEntries', 'totalEntries', 'probabilityPct', 'isDemo', 'createdAt'])
+        && data.keys().hasOnly(['snapshotId', 'drawId', 'campaignId', 'customerId', 'customerName', 'standardEntries', 'bonusEntries', 'totalEntries', 'probabilityPct', 'isDemo', 'createdAt'])
+        && data.snapshotId == snapshotId
+        && isValidId(data.snapshotId)
+        && isValidId(data.drawId)
+        && isValidId(data.campaignId)
+        && isValidId(data.customerId)
+        && isValidStr(data.customerName, 1, 120)
+        && data.standardEntries is number && data.standardEntries >= 0
+        && data.bonusEntries is number && data.bonusEntries >= 0
+        && data.totalEntries is number && data.totalEntries >= 1
+        && data.probabilityPct is number && data.probabilityPct > 0 && data.probabilityPct <= 100
+        && data.isDemo is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDrawWinner(data, winnerId) {
+      return data.keys().hasAll(['winnerId', 'drawId', 'drawReference', 'campaignId', 'campaignName', 'position', 'customerId', 'customerName', 'contactMasked', 'prize', 'entriesAtDraw', 'probabilityPct', 'selectionSeedHash', 'isDemo', 'selectedAt'])
+        && data.keys().hasOnly(['winnerId', 'drawId', 'drawReference', 'campaignId', 'campaignName', 'position', 'customerId', 'customerName', 'contactMasked', 'prize', 'entriesAtDraw', 'probabilityPct', 'selectionSeedHash', 'isDemo', 'selectedAt'])
+        && data.winnerId == winnerId
+        && isValidId(data.winnerId)
+        && isValidId(data.drawId)
+        && isValidStr(data.drawReference, 4, 80)
+        && isValidId(data.campaignId)
+        && isValidStr(data.campaignName, 1, 140)
+        && data.position is number && data.position >= 1 && data.position <= 4
+        && isValidId(data.customerId)
+        && isValidStr(data.customerName, 1, 120)
+        && data.contactMasked is string && data.contactMasked.size() <= 40
+        && isValidStr(data.prize, 1, 160)
+        && data.entriesAtDraw is number && data.entriesAtDraw >= 1
+        && data.probabilityPct is number && data.probabilityPct > 0 && data.probabilityPct <= 100
+        && isValidStr(data.selectionSeedHash, 8, 128)
+        && data.isDemo is bool
+        && data.selectedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, auditId) {
+      return data.keys().hasAll(['auditId', 'actionType', 'actorUid', 'actorName', 'recordId', 'recordType', 'summary', 'previousSummary', 'updatedSummary', 'reason', 'isDemo', 'createdAt'])
+        && data.keys().hasOnly(['auditId', 'actionType', 'actorUid', 'actorName', 'recordId', 'recordType', 'summary', 'previousSummary', 'updatedSummary', 'reason', 'isDemo', 'createdAt'])
+        && data.auditId == auditId
+        && isValidId(data.auditId)
+        && isValidStr(data.actionType, 2, 64)
+        && isValidStr(data.actorUid, 1, 128)
+        && isValidStr(data.actorName, 1, 120)
+        && isValidStr(data.recordId, 1, 160)
+        && isValidStr(data.recordType, 2, 64)
+        && isValidStr(data.summary, 2, 400)
+        && data.previousSummary is string && data.previousSummary.size() <= 400
+        && data.updatedSummary is string && data.updatedSummary.size() <= 400
+        && data.reason is string && data.reason.size() <= 300
+        && data.isDemo is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSystemSettings(data, settingId) {
+      return data.keys().hasAll(['settingId', 'defaultPesoPerEntry', 'defaultProductFilter', 'duplicateCheckMode', 'publicMaskNames', 'demoLoaded', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['settingId', 'defaultPesoPerEntry', 'defaultProductFilter', 'duplicateCheckMode', 'publicMaskNames', 'demoLoaded', 'updatedBy', 'updatedAt'])
+        && data.settingId == settingId
+        && isValidId(data.settingId)
+        && data.defaultPesoPerEntry is number && data.defaultPesoPerEntry >= 1 && data.defaultPesoPerEntry <= 10000000
+        && isValidStr(data.defaultProductFilter, 1, 80)
+        && data.duplicateCheckMode in ['strict_phone_and_name', 'phone_only']
+        && data.publicMaskNames is bool
+        && data.demoLoaded is bool
+        && isValidStr(data.updatedBy, 1, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /test/{docId} {
+      allow get: if isVerifiedUser() && docId == 'connection';
+    }
+
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (userId == request.auth.uid || isSuperAdmin());
+      allow list: if isSuperAdmin() && request.query.limit <= 500;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (userId == request.auth.uid && incoming().role == 'viewer' && incoming().active == true)
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (userId == request.auth.uid
+            && incoming().role == existing().role
+            && incoming().active == existing().active
+            && incoming().email == existing().email
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /customers/{customerId} {
+      allow get: if isTeamMember() && isValidId(customerId);
+      allow list: if isTeamMember() && request.query.limit <= 500;
+      allow create: if isStaff()
+        && isValidId(customerId)
+        && isValidCustomer(incoming(), customerId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isStaff()
+        && isValidId(customerId)
+        && isValidCustomer(incoming(), customerId)
+        && incoming().customerId == existing().customerId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().isDemo == existing().isDemo
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'contactNumber', 'normalizedPhone', 'email', 'status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(customerId) && existing().isDemo == true;
+    }
+
+    match /campaigns/{campaignId} {
+      allow get: if isTeamMember() && isValidId(campaignId);
+      allow list: if isTeamMember() && request.query.limit <= 500;
+      allow create: if isAdmin()
+        && isValidId(campaignId)
+        && isValidCampaign(incoming(), campaignId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(campaignId)
+        && isValidCampaign(incoming(), campaignId)
+        && incoming().campaignId == existing().campaignId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().isDemo == existing().isDemo
+        && incoming().updatedAt == request.time
+        && existing().status != 'draw_completed'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'startDate', 'endDate', 'status', 'qualificationMode', 'pesoPerEntry', 'productFilter', 'tiers', 'prizes', 'winnerCount', 'bonusRuleNote', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(campaignId) && existing().isDemo == true;
+    }
+
+    match /purchases/{purchaseId} {
+      allow get: if isTeamMember() && isValidId(purchaseId);
+      allow list: if isTeamMember() && request.query.limit <= 500;
+      allow create: if isStaff()
+        && isValidId(purchaseId)
+        && isValidPurchase(incoming(), purchaseId)
+        && incoming().registeredBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId))
+        && existsAfter(/databases/$(database)/documents/campaigns/$(incoming().campaignId))
+        && (isAdmin() || (incoming().verificationStatus == 'pending' && incoming().verifiedBy == ''));
+      allow update: if isStaff()
+        && isValidId(purchaseId)
+        && isValidPurchase(incoming(), purchaseId)
+        && incoming().purchaseId == existing().purchaseId
+        && incoming().registeredBy == existing().registeredBy
+        && incoming().registeredByName == existing().registeredByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().isDemo == existing().isDemo
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['customerId', 'customerName', 'campaignId', 'referenceNumber', 'purchaseDate', 'items', 'totalQuantity', 'totalAmount', 'baguigoldAmount', 'paymentStatus', 'verificationStatus', 'receiptRef', 'notes', 'verifiedBy', 'updatedAt'])) ||
+          (existing().verificationStatus == 'pending'
+            && incoming().verificationStatus == 'pending'
+            && incoming().verifiedBy == existing().verifiedBy
+            && incoming().paymentStatus in ['pending', 'paid']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['referenceNumber', 'purchaseDate', 'items', 'totalQuantity', 'totalAmount', 'baguigoldAmount', 'paymentStatus', 'receiptRef', 'notes', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(purchaseId) && existing().isDemo == true;
+    }
+
+    match /bonus_entries/{bonusId} {
+      allow get: if isTeamMember() && isValidId(bonusId);
+      allow list: if isTeamMember() && request.query.limit <= 500;
+      allow create: if isAdmin()
+        && isValidId(bonusId)
+        && isValidBonusEntry(incoming(), bonusId)
+        && incoming().issuedBy == request.auth.uid
+        && incoming().approvalStatus == 'approved'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId))
+        && existsAfter(/databases/$(database)/documents/campaigns/$(incoming().campaignId));
+      allow update: if isAdmin()
+        && isValidId(bonusId)
+        && isValidBonusEntry(incoming(), bonusId)
+        && incoming().bonusId == existing().bonusId
+        && incoming().customerId == existing().customerId
+        && incoming().campaignId == existing().campaignId
+        && incoming().issuedBy == existing().issuedBy
+        && incoming().issuedByName == existing().issuedByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().isDemo == existing().isDemo
+        && incoming().updatedAt == request.time
+        && existing().approvalStatus == 'approved'
+        && incoming().approvalStatus == 'revoked'
+        && incoming().revokedBy == request.auth.uid
+        && isValidStr(incoming().revokeReason, 3, 300)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'revokedBy', 'revokeReason', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(bonusId) && existing().isDemo == true;
+    }
+
+    match /eligible_entries/{entryId} {
+      allow get: if isTeamMember() && isValidId(entryId);
+      allow list: if isTeamMember() && request.query.limit <= 500;
+      allow create: if isAdmin()
+        && isValidId(entryId)
+        && isValidEligibleEntry(incoming(), entryId)
+        && incoming().lastCalculatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId))
+        && existsAfter(/databases/$(database)/documents/campaigns/$(incoming().campaignId));
+      allow update: if isAdmin()
+        && isValidId(entryId)
+        && isValidEligibleEntry(incoming(), entryId)
+        && incoming().entryId == existing().entryId
+        && incoming().campaignId == existing().campaignId
+        && incoming().customerId == existing().customerId
+        && incoming().isDemo == existing().isDemo
+        && incoming().lastCalculatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['customerName', 'eligibleAmount', 'standardEntries', 'bonusEntries', 'totalEntries', 'calculationDetail', 'lastCalculatedAt']);
+      allow delete: if isAdmin() && isValidId(entryId) && existing().isDemo == true;
+    }
+
+    match /draw_sessions/{drawId} {
+      allow get: if isTeamMember() && isValidId(drawId);
+      allow list: if isTeamMember() && request.query.limit <= 500;
+      allow create: if isAdmin()
+        && isValidId(drawId)
+        && isValidDrawSession(incoming(), drawId)
+        && incoming().executedBy == request.auth.uid
+        && incoming().executedAt == request.time
+        && exists(/databases/$(database)/documents/campaigns/$(incoming().campaignId));
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(drawId) && existing().isDemo == true;
+    }
+
+    match /draw_entry_snapshots/{snapshotId} {
+      allow get: if isTeamMember() && isValidId(snapshotId);
+      allow list: if isTeamMember() && request.query.limit <= 500;
+      allow create: if isAdmin()
+        && isValidId(snapshotId)
+        && isValidDrawSnapshot(incoming(), snapshotId)
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/draw_sessions/$(incoming().drawId));
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(snapshotId) && existing().isDemo == true;
+    }
+
+    match /draw_winners/{winnerId} {
+      allow get: if isTeamMember() && isValidId(winnerId);
+      allow list: if isTeamMember() && request.query.limit <= 500;
+      allow create: if isAdmin()
+        && isValidId(winnerId)
+        && isValidDrawWinner(incoming(), winnerId)
+        && incoming().selectedAt == request.time
+        && existsAfter(/databases/$(database)/documents/draw_sessions/$(incoming().drawId));
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(winnerId) && existing().isDemo == true;
+    }
+
+    match /audit_logs/{auditId} {
+      allow get: if isTeamMember() && isValidId(auditId);
+      allow list: if isTeamMember() && request.query.limit <= 500;
+      allow create: if isStaff()
+        && isValidId(auditId)
+        && isValidAuditLog(incoming(), auditId)
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(auditId) && existing().isDemo == true;
+    }
+
+    match /system_settings/{settingId} {
+      allow get: if isTeamMember() && isValidId(settingId);
+      allow list: if isTeamMember() && request.query.limit <= 500;
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && isValidSystemSettings(incoming(), settingId)
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(settingId)
+        && isValidSystemSettings(incoming(), settingId)
+        && incoming().settingId == existing().settingId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['defaultPesoPerEntry', 'defaultProductFilter', 'duplicateCheckMode', 'publicMaskNames', 'demoLoaded', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,279 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated operator account with role-based access control.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "staff", "viewer"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Registered rewards customer record.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "contactNumber": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "normalizedPhone": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["active", "suspended", "archived"] },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "fullName", "contactNumber", "normalizedPhone", "status", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Campaign": {
+      "title": "Campaign",
+      "description": "Independent promotional spin campaign with isolated qualification rules and prizes.",
+      "type": "object",
+      "properties": {
+        "campaignId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 600 },
+        "startDate": { "type": "string", "maxLength": 40 },
+        "endDate": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["draft", "active", "paused", "closed", "draw_pending", "draw_completed"] },
+        "qualificationMode": { "type": "string", "enum": ["single", "accumulated", "tiered"] },
+        "pesoPerEntry": { "type": "number" },
+        "productFilter": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tiers": { "type": "array" },
+        "prizes": { "type": "array" },
+        "winnerCount": { "type": "number" },
+        "bonusRuleNote": { "type": "string", "maxLength": 300 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["campaignId", "name", "startDate", "endDate", "status", "qualificationMode", "pesoPerEntry", "productFilter", "prizes", "winnerCount", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Customer purchase transaction with payment and verification status.",
+      "type": "object",
+      "properties": {
+        "purchaseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "campaignId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "purchaseDate": { "type": "string", "maxLength": 40 },
+        "items": { "type": "array" },
+        "totalQuantity": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "baguigoldAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["pending", "paid", "refunded", "cancelled"] },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "receiptRef": { "type": "string", "maxLength": 240 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "registeredBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "registeredByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "verifiedBy": { "type": "string", "maxLength": 128 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["purchaseId", "customerId", "customerName", "campaignId", "referenceNumber", "purchaseDate", "items", "totalQuantity", "totalAmount", "baguigoldAmount", "paymentStatus", "verificationStatus", "registeredBy", "registeredByName", "isDemo", "createdAt", "updatedAt"]
+    },
+    "BonusEntry": {
+      "title": "BonusEntry",
+      "description": "Administrator-issued promotional or VIP bonus spin entries.",
+      "type": "object",
+      "properties": {
+        "bonusId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "campaignId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entries": { "type": "number" },
+        "category": { "type": "string", "enum": ["promotional", "vip", "special_purchase", "event", "admin_adjustment"] },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "referenceId": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "approvalStatus": { "type": "string", "enum": ["approved", "revoked"] },
+        "issuedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "issuedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "revokedBy": { "type": "string", "maxLength": 128 },
+        "revokeReason": { "type": "string", "maxLength": 300 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bonusId", "customerId", "customerName", "campaignId", "entries", "category", "reason", "referenceId", "approvalStatus", "issuedBy", "issuedByName", "isDemo", "createdAt", "updatedAt"]
+    },
+    "EligibleEntry": {
+      "title": "EligibleEntry",
+      "description": "Deterministic calculated eligibility and entry balance per customer per campaign.",
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "campaignId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "eligibleAmount": { "type": "number" },
+        "standardEntries": { "type": "number" },
+        "bonusEntries": { "type": "number" },
+        "totalEntries": { "type": "number" },
+        "calculationDetail": { "type": "string", "maxLength": 300 },
+        "isDemo": { "type": "boolean" },
+        "lastCalculatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entryId", "campaignId", "customerId", "customerName", "eligibleAmount", "standardEntries", "bonusEntries", "totalEntries", "isDemo", "lastCalculatedAt"]
+    },
+    "DrawSession": {
+      "title": "DrawSession",
+      "description": "Immutable completed four-winner draw session record.",
+      "type": "object",
+      "properties": {
+        "drawId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "drawReference": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "campaignId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "campaignName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "status": { "type": "string", "enum": ["completed"] },
+        "algorithmVersion": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "totalEligibleCustomers": { "type": "number" },
+        "totalEligibleEntries": { "type": "number" },
+        "selectionProof": { "type": "string", "minLength": 16, "maxLength": 200 },
+        "prizes": { "type": "array" },
+        "executedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "executedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "isDemo": { "type": "boolean" },
+        "executedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["drawId", "drawReference", "campaignId", "campaignName", "status", "algorithmVersion", "totalEligibleCustomers", "totalEligibleEntries", "selectionProof", "prizes", "executedBy", "executedByName", "isDemo", "executedAt"]
+    },
+    "DrawEntrySnapshot": {
+      "title": "DrawEntrySnapshot",
+      "description": "Frozen participant entry weight snapshot captured at draw execution.",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "drawId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "campaignId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "standardEntries": { "type": "number" },
+        "bonusEntries": { "type": "number" },
+        "totalEntries": { "type": "number" },
+        "probabilityPct": { "type": "number" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["snapshotId", "drawId", "campaignId", "customerId", "customerName", "standardEntries", "bonusEntries", "totalEntries", "probabilityPct", "isDemo", "createdAt"]
+    },
+    "DrawWinner": {
+      "title": "DrawWinner",
+      "description": "Immutable official winner record for Winner #1 through Winner #4.",
+      "type": "object",
+      "properties": {
+        "winnerId": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "drawId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "drawReference": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "campaignId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "campaignName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "position": { "type": "number" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contactMasked": { "type": "string", "maxLength": 40 },
+        "prize": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "entriesAtDraw": { "type": "number" },
+        "probabilityPct": { "type": "number" },
+        "selectionSeedHash": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "isDemo": { "type": "boolean" },
+        "selectedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["winnerId", "drawId", "drawReference", "campaignId", "campaignName", "position", "customerId", "customerName", "prize", "entriesAtDraw", "probabilityPct", "selectionSeedHash", "isDemo", "selectedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable transaction and administrative audit trail.",
+      "type": "object",
+      "properties": {
+        "auditId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actionType": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "recordType": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "previousSummary": { "type": "string", "maxLength": 400 },
+        "updatedSummary": { "type": "string", "maxLength": 400 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["auditId", "actionType", "actorUid", "actorName", "recordId", "recordType", "summary", "isDemo", "createdAt"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Global application configuration and demo sentinel.",
+      "type": "object",
+      "properties": {
+        "settingId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defaultPesoPerEntry": { "type": "number" },
+        "defaultProductFilter": { "type": "string", "maxLength": 80 },
+        "duplicateCheckMode": { "type": "string", "enum": ["strict_phone_and_name", "phone_only"] },
+        "publicMaskNames": { "type": "boolean" },
+        "demoLoaded": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingId", "defaultPesoPerEntry", "defaultProductFilter", "duplicateCheckMode", "publicMaskNames", "demoLoaded", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Operator user profiles and RBAC roles."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer directory records."
+    },
+    "/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/Campaign" },
+      "description": "Promotional spin wheel campaigns."
+    },
+    "/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Customer purchase transaction logs."
+    },
+    "/bonus_entries/{bonusId}": {
+      "schema": { "$ref": "#/entities/BonusEntry" },
+      "description": "Promotional and VIP bonus spin slot allocations."
+    },
+    "/eligible_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/EligibleEntry" },
+      "description": "Materialized deterministic eligibility balances per campaign."
+    },
+    "/draw_sessions/{drawId}": {
+      "schema": { "$ref": "#/entities/DrawSession" },
+      "description": "Immutable completed four-winner draw records."
+    },
+    "/draw_entry_snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/DrawEntrySnapshot" },
+      "description": "Immutable participant snapshots frozen at draw execution."
+    },
+    "/draw_winners/{winnerId}": {
+      "schema": { "$ref": "#/entities/DrawWinner" },
+      "description": "Immutable winner results (#1 through #4) per draw."
+    },
+    "/audit_logs/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only immutable audit history."
+    },
+    "/system_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Global qualification and public display configuration."
+    }
+  }
+}

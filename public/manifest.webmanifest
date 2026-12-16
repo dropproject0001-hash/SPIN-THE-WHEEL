@@ -1,0 +1,17 @@
+{
+  "name": "Malacañang Vices — Purchase Rewards & Smart Spin Wheel",
+  "short_name": "Malacañang Vices",
+  "description": "Purchase rewards, Baguigold qualification engine, four-winner weighted spin wheel, and audit management system for Malacañang Vices (Buong N.E.).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#071910",
+  "theme_color": "#071910",
+  "icons": [
+    {
+      "src": "/assets/aistudio/malacanang_vices_app_icon_q88_54758678.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

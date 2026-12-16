@@ -1,0 +1,6 @@
+{
+  "name": "Malacañang Vices — Purchase Rewards",
+  "description": "Purchase rewards, Baguigold qualification engine, four-winner weighted spin wheel, and audit management system for Malacañang Vices (Buong N.E.).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
