@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Ban, Download, Gift, Plus, Search } from 'lucide-react';
 import {
   issueBonusSlotAndRecalculate,
@@ -39,6 +39,12 @@ export function QualificationAndBonusView({
   const isAdmin = actor.role === 'super_admin' || actor.role === 'admin';
   const [selectedCmpId, setSelectedCmpId] = useState(activeCampaignId || campaigns[0]?.campaignId || '');
   const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    if (!selectedCmpId || !campaigns.some((c) => c.campaignId === selectedCmpId)) {
+      setSelectedCmpId(activeCampaignId || campaigns[0]?.campaignId || '');
+    }
+  }, [activeCampaignId, campaigns, selectedCmpId]);
 
   // Bonus form state
   const [bonusCustomerId, setBonusCustomerId] = useState('');

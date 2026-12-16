@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Database, Download, Save, Search, Shield, Users } from 'lucide-react';
 import { saveSystemSettings, updateOperatorRole } from '../lib/firestoreService';
 import type {
@@ -55,6 +55,13 @@ export function SettingsAndAuditView({
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [auditSearch, setAuditSearch] = useState('');
+
+  useEffect(() => {
+    setDefaultPeso(settings.defaultPesoPerEntry);
+    setDefaultFilter(settings.defaultProductFilter);
+    setDupMode(settings.duplicateCheckMode);
+    setPublicMask(settings.publicMaskNames);
+  }, [settings]);
 
   const filteredAudits = useMemo(() => {
     const q = auditSearch.trim().toLowerCase();

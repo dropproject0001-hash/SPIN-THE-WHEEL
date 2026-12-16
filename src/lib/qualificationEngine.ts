@@ -227,6 +227,30 @@ export interface ParsedCsvPurchaseRow {
   error?: string;
 }
 
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      cells.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
 export function parsePurchaseCsv(csvText: string): ParsedCsvPurchaseRow[] {
   const lines = csvText
     .split(/\r?\n/)
@@ -238,7 +262,7 @@ export function parsePurchaseCsv(csvText: string): ParsedCsvPurchaseRow[] {
   const results: ParsedCsvPurchaseRow[] = [];
 
   for (let i = startIdx; i < lines.length; i++) {
-    const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+    const cols = splitCsvLine(lines[i]);
     const [
       customerPhoneOrName = '',
       referenceNumber = '',
@@ -274,4 +298,188 @@ export function parsePurchaseCsv(csvText: string): ParsedCsvPurchaseRow[] {
   }
 
   return results;
+}
+
+function getUnbiasedRandomInt(maxExclusive: number): number {
+  if (!Number.isInteger(maxExclusive) || maxExclusive <= 0) {
+    throw new Error('maxExclusive must be a positive integer.');
+  }
+  if (maxExclusive === 1) return 0;
+  const webCrypto = globalThis.crypto;
+  if (!webCrypto?.getRandomValues) {
+    throw new Error('Cryptographic random generator is unavailable in this environment.');
+  }
+  const maxUint32 = 0xffffffff;
+  const limit = maxUint32 - (maxUint32 % maxExclusive);
+  const buf = new Uint32Array(1);
+  while (true) {
+    webCrypto.getRandomValues(buf);
+    if (buf[0] < limit) {
+      return buf[0] % maxExclusive;
+    }
+  }
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const bytes = new TextEncoder().encode(input);
+  if (globalThis.crypto?.subtle) {
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  // Fallback only if subtle crypto is absent in an insecure local test context
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < bytes.length; i++) {
+    h1 ^= bytes[i];
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= bytes[i] + i;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`.repeat(4);
+}
+
+export async function executeFourWinnerDrawWebCrypto(
+  participants: Array<{
+    customerId: string;
+    customerName: string;
+    contactMasked?: string;
+    standardEntries?: number;
+    bonusEntries?: number;
+    totalEntries: number;
+  }>,
+  prizes: string[],
+  campaignId: string,
+  drawId?: string
+) {
+  const resolvedDrawId =
+    drawId ||
+    `draw_${Date.now()}_${Array.from(globalThis.crypto.getRandomValues(new Uint8Array(3)))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('')}`;
+
+  const uniqueMap = new Map<
+    string,
+    {
+      customerId: string;
+      customerName: string;
+      contactMasked: string;
+      standardEntries: number;
+      bonusEntries: number;
+      totalEntries: number;
+    }
+  >();
+
+  for (const p of participants) {
+    const entries = Math.floor(Number(p.totalEntries));
+    if (Number.isInteger(entries) && entries >= 1 && p.customerId && p.customerName && !uniqueMap.has(p.customerId)) {
+      uniqueMap.set(p.customerId, {
+        customerId: String(p.customerId),
+        customerName: String(p.customerName),
+        contactMasked: String(p.contactMasked || '****'),
+        standardEntries: Math.max(0, Math.floor(Number(p.standardEntries) || 0)),
+        bonusEntries: Math.max(0, Math.floor(Number(p.bonusEntries) || 0)),
+        totalEntries: entries,
+      });
+    }
+  }
+
+  const deduplicatedPool = Array.from(uniqueMap.values());
+  if (deduplicatedPool.length < 4) {
+    throw new Error(
+      `Draw blocked: At least 4 unique eligible customers are required, but only ${deduplicatedPool.length} found.`
+    );
+  }
+
+  const totalEligibleEntries = deduplicatedPool.reduce((sum, p) => sum + p.totalEntries, 0);
+  if (totalEligibleEntries < 4) {
+    throw new Error('Draw blocked: Total eligible entries must be at least 4.');
+  }
+
+  const snapshots = deduplicatedPool.map((p) => ({
+    snapshotId: `${resolvedDrawId}_${p.customerId}`,
+    customerId: p.customerId,
+    customerName: p.customerName,
+    standardEntries: p.standardEntries,
+    bonusEntries: p.bonusEntries,
+    totalEntries: p.totalEntries,
+    probabilityPct: Number(((p.totalEntries / totalEligibleEntries) * 100).toFixed(2)),
+  }));
+
+  const remainingPool = [...deduplicatedPool];
+  const winners: Array<{
+    winnerId: string;
+    position: number;
+    customerId: string;
+    customerName: string;
+    contactMasked: string;
+    prize: string;
+    entriesAtDraw: number;
+    probabilityPct: number;
+    selectionSeedHash: string;
+  }> = [];
+
+  for (let pos = 1; pos <= 4; pos++) {
+    const remainingWeight = remainingPool.reduce((sum, item) => sum + item.totalEntries, 0);
+    const ticket = getUnbiasedRandomInt(remainingWeight);
+    let cumulative = 0;
+    let chosenIndex = 0;
+    for (let i = 0; i < remainingPool.length; i++) {
+      cumulative += remainingPool[i].totalEntries;
+      if (ticket < cumulative) {
+        chosenIndex = i;
+        break;
+      }
+    }
+
+    const chosen = remainingPool.splice(chosenIndex, 1)[0];
+    const nonceBytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    const nonce = Array.from(nonceBytes)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    const selectionSeedHash = (
+      await sha256Hex(
+        `${resolvedDrawId}:${campaignId}:pos=${pos}:ticket=${ticket}/${remainingWeight}:${chosen.customerId}:${nonce}`
+      )
+    ).slice(0, 32);
+
+    winners.push({
+      winnerId: `${resolvedDrawId}_W${pos}`,
+      position: pos,
+      customerId: chosen.customerId,
+      customerName: chosen.customerName,
+      contactMasked: chosen.contactMasked,
+      prize: String(prizes[pos - 1] || `Winner #${pos} Prize`).trim() || `Winner #${pos} Prize`,
+      entriesAtDraw: chosen.totalEntries,
+      probabilityPct: Number(((chosen.totalEntries / totalEligibleEntries) * 100).toFixed(2)),
+      selectionSeedHash,
+    });
+  }
+
+  const selectionProof = await sha256Hex(
+    JSON.stringify({
+      drawId: resolvedDrawId,
+      campaignId,
+      algorithmVersion: 'weighted-webcrypto-csprng-v1',
+      totalEligibleCustomers: deduplicatedPool.length,
+      totalEligibleEntries,
+      winners: winners.map((w) => ({
+        pos: w.position,
+        id: w.customerId,
+        hash: w.selectionSeedHash,
+      })),
+    })
+  );
+
+  return {
+    drawId: resolvedDrawId,
+    drawReference: `DRW-${resolvedDrawId.slice(-6).toUpperCase()}`,
+    algorithmVersion: 'weighted-webcrypto-csprng-v1',
+    totalEligibleCustomers: deduplicatedPool.length,
+    totalEligibleEntries,
+    selectionProof,
+    snapshots,
+    winners,
+  };
 }

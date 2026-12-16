@@ -173,12 +173,27 @@ export function AiAssistantView({
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'AI Assistant request failed.');
+      const rawText = await res.text();
+      let data: { answer?: string; error?: string } | null = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
       }
 
-      setMessages((prev) => [...prev, { role: 'assistant', text: data.answer }]);
+      if (!data) {
+        throw new Error(
+          `AI Assistant backend is unavailable in this preview mode (HTTP ${res.status}). Open the live Development URL to query Gemini.`
+        );
+      }
+      if (!res.ok) {
+        throw new Error(data.error || `AI Assistant request failed (HTTP ${res.status}).`);
+      }
+      if (!data.answer) {
+        throw new Error('AI Assistant returned an empty answer.');
+      }
+
+      setMessages((prev) => [...prev, { role: 'assistant', text: data.answer as string }]);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to reach AI Assistant.');
     } finally {

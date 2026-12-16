@@ -55,6 +55,7 @@ export function CustomersView({
   const [editEmail, setEditEmail] = useState('');
   const [editStatus, setEditStatus] = useState<CustomerStatus>('active');
   const [editReason, setEditReason] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
 
   const canWrite = actor.role === 'super_admin' || actor.role === 'admin' || actor.role === 'staff';
 
@@ -151,11 +152,13 @@ export function CustomersView({
     setEditEmail(c.email);
     setEditStatus(c.status);
     setEditReason('');
+    setEditError(null);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCustomer) return;
+    setEditError(null);
     setSubmitting(true);
     try {
       await updateCustomerRecord(actor, editingCustomer, {
@@ -168,7 +171,7 @@ export function CustomersView({
       setEditingCustomer(null);
       await onChanged();
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Update failed.' });
+      setEditError(err instanceof Error ? err.message : 'Update failed.');
     } finally {
       setSubmitting(false);
     }
@@ -581,6 +584,7 @@ export function CustomersView({
                   className="w-full px-3 py-2 bg-[#071910] border border-[#1D4A31] rounded-lg text-sm text-[#FAF3E0]"
                 />
               </div>
+              {editError && <p className="text-xs text-red-400">{editError}</p>}
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

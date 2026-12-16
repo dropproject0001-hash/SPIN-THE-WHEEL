@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   computeBaguigoldAmount,
   computeCustomerCampaignEligibility,
+  executeFourWinnerDrawWebCrypto,
   findDuplicateCustomer,
   isDuplicateReference,
   maskContact,
@@ -201,4 +202,23 @@ test('Four-Winner CSPRNG Engine: selects exactly 4 unique winners and blocks < 4
     if (sim.winners[0].customerId === 'cE') winsE += 1;
   }
   assert.ok(winsA > winsE * 3, `Expected weighted leader cA (${winsA}) >> cE (${winsE})`);
+});
+
+test('Web Crypto CSPRNG Fallback & Quoted CSV Parser: enforces 4 unique winners and RFC-4180 quotes', async () => {
+  const quoted = parsePurchaseCsv('"Dela Cruz, Juan",BG-101,2026-12-16,"Baguigold, Gold Reserve",2,1000,paid,OR-101');
+  assert.equal(quoted.length, 1);
+  assert.equal(quoted[0].customerPhoneOrName, 'Dela Cruz, Juan');
+  assert.equal(quoted[0].productName, 'Baguigold, Gold Reserve');
+  assert.equal(quoted[0].error, undefined);
+
+  const pool = [
+    { customerId: 'c1', customerName: 'Alpha', totalEntries: 5 },
+    { customerId: 'c2', customerName: 'Beta', totalEntries: 3 },
+    { customerId: 'c3', customerName: 'Gamma', totalEntries: 2 },
+    { customerId: 'c4', customerName: 'Delta', totalEntries: 1 },
+  ];
+  const draw = await executeFourWinnerDrawWebCrypto(pool, ['P1', 'P2', 'P3', 'P4'], 'cmp_fallback');
+  assert.equal(draw.winners.length, 4);
+  assert.equal(new Set(draw.winners.map((w) => w.customerId)).size, 4);
+  assert.ok(draw.selectionProof.length === 64);
 });

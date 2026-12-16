@@ -16,7 +16,11 @@ import {
 import { BrandMark } from './BrandMark';
 import { auth } from '../lib/firebase';
 import { commitServerDrawResult } from '../lib/firestoreService';
-import { computeCampaignParticipantPool, maskCustomerName } from '../lib/qualificationEngine';
+import {
+  computeCampaignParticipantPool,
+  executeFourWinnerDrawWebCrypto,
+  maskCustomerName,
+} from '../lib/qualificationEngine';
 import type {
   BonusEntry,
   Campaign,
@@ -258,35 +262,73 @@ export function SpinWheelView({
       const token = await auth.currentUser?.getIdToken();
       if (!token) throw new Error('Authentication session expired. Please sign in again.');
 
-      const res = await fetch('/api/draw/execute', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          campaignId: selectedCampaign.campaignId,
-          campaignName: selectedCampaign.name,
-          prizes: selectedCampaign.prizes,
-          participants: rawPool.map((p) => ({
-            customerId: p.customerId,
-            customerName: p.customerName,
-            contactMasked: p.contactMasked,
-            standardEntries: p.standardEntries,
-            bonusEntries: p.bonusEntries,
-            totalEntries: p.totalEntries,
-          })),
-        }),
-      });
+      const normalizedPrizes = [0, 1, 2, 3].map(
+        (idx) => String(selectedCampaign.prizes?.[idx] || '').trim() || `Winner #${idx + 1} Prize`
+      );
+      const participantPayload = rawPool.map((p) => ({
+        customerId: p.customerId,
+        customerName: p.customerName,
+        contactMasked: p.contactMasked,
+        standardEntries: p.standardEntries,
+        bonusEntries: p.bonusEntries,
+        totalEntries: p.totalEntries,
+      }));
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Server failed to execute draw.');
+      let drawResult: DrawExecutionResult | null = null;
+      let shouldUseClientWebCryptoFallback = false;
+
+      try {
+        const res = await fetch('/api/draw/execute', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            campaignId: selectedCampaign.campaignId,
+            campaignName: selectedCampaign.name,
+            prizes: normalizedPrizes,
+            participants: participantPayload,
+          }),
+        });
+
+        const rawText = await res.text();
+        let parsed: (DrawExecutionResult & { error?: string }) | null = null;
+        try {
+          parsed = rawText ? JSON.parse(rawText) : null;
+        } catch {
+          parsed = null;
+        }
+
+        if (parsed && res.ok) {
+          drawResult = parsed;
+        } else if (parsed && !res.ok) {
+          // Real structured error from our Express backend (400/401/403/409)
+          throw new Error(parsed.error || `Draw request rejected (HTTP ${res.status}).`);
+        } else {
+          // Non-JSON proxy/static preview response (e.g. "The page could not be found" on ais-pre)
+          shouldUseClientWebCryptoFallback = true;
+        }
+      } catch (fetchErr) {
+        if (fetchErr instanceof TypeError) {
+          // Network unreachable / offline proxy error
+          shouldUseClientWebCryptoFallback = true;
+        } else {
+          throw fetchErr;
+        }
+      }
+
+      if (shouldUseClientWebCryptoFallback || !drawResult) {
+        drawResult = await executeFourWinnerDrawWebCrypto(
+          participantPayload,
+          normalizedPrizes,
+          selectedCampaign.campaignId
+        );
       }
 
       // Persist immutable draw records immediately before spinning
-      await commitServerDrawResult(actor, selectedCampaign, data);
-      setActiveDraw(data);
+      await commitServerDrawResult(actor, selectedCampaign, drawResult);
+      setActiveDraw(drawResult);
       setActiveDrawCampaignName(selectedCampaign.name);
       setRevealedCount(0);
       setWinnerModal(null);

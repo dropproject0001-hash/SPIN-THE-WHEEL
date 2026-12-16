@@ -607,6 +607,7 @@ export async function createPurchaseAndRecalculate(
   const totalAmount = cleanItems.reduce((s, it) => s + it.subtotal, 0);
   const baguigoldAmount = computeBaguigoldAmount(cleanItems, params.campaign.productFilter);
 
+  const isDemoRecord = Boolean(params.campaign.isDemo || params.customer.isDemo);
   const newPurchase: Purchase = {
     purchaseId,
     customerId: params.customer.customerId,
@@ -625,7 +626,7 @@ export async function createPurchaseAndRecalculate(
     registeredBy: actor.uid,
     registeredByName: actor.displayName,
     verifiedBy: finalVerification === 'verified' ? actor.uid : '',
-    isDemo: false,
+    isDemo: isDemoRecord,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -658,6 +659,7 @@ export async function createPurchaseAndRecalculate(
     summary: `Registered purchase ${newPurchase.referenceNumber} for ${params.customer.fullName} (₱${totalAmount.toLocaleString()}, Baguigold ₱${baguigoldAmount.toLocaleString()})`,
     updatedSummary: `Payment: ${params.paymentStatus} · Verification: ${finalVerification}`,
     reason: 'Purchase entry encoded',
+    isDemo: isDemoRecord,
   });
 
   try {
@@ -800,6 +802,7 @@ export async function issueBonusSlotAndRecalculate(
 ): Promise<string> {
   const bonusId = makeId('bon');
   const batch = writeBatch(db);
+  const isDemoRecord = Boolean(params.campaign.isDemo || params.customer.isDemo);
   const newBonus: BonusEntry = {
     bonusId,
     customerId: params.customer.customerId,
@@ -814,7 +817,7 @@ export async function issueBonusSlotAndRecalculate(
     issuedByName: actor.displayName,
     revokedBy: '',
     revokeReason: '',
-    isDemo: false,
+    isDemo: isDemoRecord,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -845,6 +848,7 @@ export async function issueBonusSlotAndRecalculate(
     summary: `Issued +${newBonus.entries} bonus entries to ${params.customer.fullName} for ${params.campaign.name}`,
     updatedSummary: `Category: ${params.category} · Ref: ${params.referenceId}`,
     reason: params.reason,
+    isDemo: isDemoRecord,
   });
 
   try {
@@ -908,19 +912,23 @@ export async function commitServerDrawResult(
 ) {
   const mainBatch = writeBatch(db);
 
+  const normalizedPrizes = [0, 1, 2, 3].map((i) =>
+    clampStr(campaign.prizes[i] || `Winner #${i + 1} Prize`, 160)
+  );
+
   mainBatch.set(doc(db, 'draw_sessions', result.drawId), {
     drawId: result.drawId,
-    drawReference: result.drawReference,
+    drawReference: clampStr(result.drawReference, 80),
     campaignId: campaign.campaignId,
-    campaignName: campaign.name,
+    campaignName: clampStr(campaign.name, 140),
     status: 'completed',
-    algorithmVersion: result.algorithmVersion,
+    algorithmVersion: clampStr(result.algorithmVersion, 80),
     totalEligibleCustomers: result.totalEligibleCustomers,
     totalEligibleEntries: result.totalEligibleEntries,
-    selectionProof: result.selectionProof,
-    prizes: campaign.prizes.slice(0, 4),
+    selectionProof: clampStr(result.selectionProof, 200),
+    prizes: normalizedPrizes,
     executedBy: actor.uid,
-    executedByName: actor.displayName,
+    executedByName: clampStr(actor.displayName, 120),
     isDemo: campaign.isDemo,
     executedAt: serverTimestamp(),
   });
@@ -929,17 +937,17 @@ export async function commitServerDrawResult(
     mainBatch.set(doc(db, 'draw_winners', w.winnerId), {
       winnerId: w.winnerId,
       drawId: result.drawId,
-      drawReference: result.drawReference,
+      drawReference: clampStr(result.drawReference, 80),
       campaignId: campaign.campaignId,
-      campaignName: campaign.name,
+      campaignName: clampStr(campaign.name, 140),
       position: w.position,
       customerId: w.customerId,
-      customerName: w.customerName,
-      contactMasked: w.contactMasked,
-      prize: w.prize,
+      customerName: clampStr(w.customerName, 120),
+      contactMasked: clampStr(w.contactMasked, 40),
+      prize: clampStr(w.prize || normalizedPrizes[w.position - 1] || `Winner #${w.position} Prize`, 160),
       entriesAtDraw: w.entriesAtDraw,
       probabilityPct: w.probabilityPct,
-      selectionSeedHash: w.selectionSeedHash,
+      selectionSeedHash: clampStr(w.selectionSeedHash, 128),
       isDemo: campaign.isDemo,
       selectedAt: serverTimestamp(),
     });

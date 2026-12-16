@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Download, FileText, Printer } from 'lucide-react';
 import { downloadCsv, downloadPdfReport } from '../lib/exportUtils';
 import { computeCampaignParticipantPool, formatPeso } from '../lib/qualificationEngine';
@@ -53,6 +53,12 @@ export function ReportsView({
   const [selectedCmpId, setSelectedCmpId] = useState(activeCampaignId || campaigns[0]?.campaignId || '');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+
+  useEffect(() => {
+    if (!selectedCmpId || !campaigns.some((c) => c.campaignId === selectedCmpId)) {
+      setSelectedCmpId(activeCampaignId || campaigns[0]?.campaignId || '');
+    }
+  }, [activeCampaignId, campaigns, selectedCmpId]);
 
   const campaign = useMemo(
     () => campaigns.find((c) => c.campaignId === selectedCmpId) || campaigns[0],

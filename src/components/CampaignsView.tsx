@@ -56,6 +56,7 @@ export function CampaignsView({
   const [editMode, setEditMode] = useState<QualificationMode>('accumulated');
   const [editPrizes, setEditPrizes] = useState<string[]>(['', '', '', '']);
   const [editReason, setEditReason] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,11 +101,13 @@ export function CampaignsView({
     setEditMode(c.qualificationMode);
     setEditPrizes([...c.prizes]);
     setEditReason('');
+    setEditError(null);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
+    setEditError(null);
     setSubmitting(true);
     try {
       await updateCampaignRecord(
@@ -121,7 +124,7 @@ export function CampaignsView({
       setEditing(null);
       await onChanged();
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Failed to update campaign.' });
+      setEditError(err instanceof Error ? err.message : 'Failed to update campaign.');
     } finally {
       setSubmitting(false);
     }
@@ -230,7 +233,7 @@ export function CampaignsView({
                 </button>
               </div>
               {tiers.map((t, idx) => (
-                <div key={idx} className="grid grid-cols-2 gap-3">
+                <div key={idx} className="grid grid-cols-12 gap-3 items-center">
                   <input
                     type="number"
                     min={1}
@@ -241,7 +244,7 @@ export function CampaignsView({
                       )
                     }
                     placeholder="Min ₱ Amount"
-                    className="px-3 py-1.5 bg-[#0C2618] border border-[#1D4A31] rounded text-xs font-mono text-[#FAF3E0]"
+                    className="col-span-5 px-3 py-1.5 bg-[#0C2618] border border-[#1D4A31] rounded text-xs font-mono text-[#FAF3E0]"
                   />
                   <input
                     type="number"
@@ -253,8 +256,19 @@ export function CampaignsView({
                       )
                     }
                     placeholder="Entries Earned"
-                    className="px-3 py-1.5 bg-[#0C2618] border border-[#1D4A31] rounded text-xs font-mono text-[#FAF3E0]"
+                    className="col-span-5 px-3 py-1.5 bg-[#0C2618] border border-[#1D4A31] rounded text-xs font-mono text-[#FAF3E0]"
                   />
+                  <div className="col-span-2 text-right">
+                    {tiers.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setTiers((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-xs text-red-400 hover:underline cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -474,6 +488,7 @@ export function CampaignsView({
                   className="w-full px-3 py-2 bg-[#071910] border border-[#1D4A31] rounded-lg text-sm text-[#FAF3E0]"
                 />
               </div>
+              {editError && <p className="text-xs text-red-400">{editError}</p>}
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button

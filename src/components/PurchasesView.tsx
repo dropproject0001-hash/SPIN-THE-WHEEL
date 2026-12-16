@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Download,
@@ -99,7 +99,17 @@ export function PurchasesView({
   const [editAmount, setEditAmount] = useState(1000);
   const [editNotes, setEditNotes] = useState('');
   const [editReason, setEditReason] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
   const [inspectingPurchase, setInspectingPurchase] = useState<Purchase | null>(null);
+
+  useEffect(() => {
+    if (!campaignId || !campaigns.some((c) => c.campaignId === campaignId)) {
+      setCampaignId(activeCampaignId || campaigns[0]?.campaignId || '');
+    }
+    if (!csvCampaignId || !campaigns.some((c) => c.campaignId === csvCampaignId)) {
+      setCsvCampaignId(activeCampaignId || campaigns[0]?.campaignId || '');
+    }
+  }, [activeCampaignId, campaigns, campaignId, csvCampaignId]);
 
   const selectedCampaign = useMemo(
     () => campaigns.find((c) => c.campaignId === (campaignId || activeCampaignId)) || campaigns[0],
@@ -197,9 +207,13 @@ export function PurchasesView({
   const handleQuickVerify = async (p: Purchase, nextVerification: VerificationStatus, nextPayment?: PaymentStatus) => {
     const cust = customers.find((c) => c.customerId === p.customerId);
     const cmp = campaigns.find((c) => c.campaignId === p.campaignId);
-    if (!cust || !cmp) return;
+    if (!cust || !cmp) {
+      setFeedback({ type: 'err', text: 'Linked customer or campaign record was not found for this purchase.' });
+      return;
+    }
 
     setSubmitting(true);
+    setFeedback(null);
     try {
       await updatePurchaseAndRecalculate(
         actor,
@@ -234,20 +248,30 @@ export function PurchasesView({
     setEditAmount(p.baguigoldAmount || p.totalAmount);
     setEditNotes(p.notes);
     setEditReason('');
+    setEditError(null);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingPurchase) return;
+    setEditError(null);
     const cust = customers.find((c) => c.customerId === editingPurchase.customerId);
     const cmp = campaigns.find((c) => c.campaignId === editingPurchase.campaignId);
-    if (!cust || !cmp) return;
+    if (!cust || !cmp) {
+      setEditError('Linked customer or campaign record was not found.');
+      return;
+    }
 
     setSubmitting(true);
     try {
+      const filterKw = cmp.productFilter || 'Baguigold';
+      const firstItemName = editingPurchase.items[0]?.name || filterKw;
+      const matchesFilter =
+        filterKw.toLowerCase() === 'all' ||
+        firstItemName.toLowerCase().includes(filterKw.toLowerCase());
       const updatedItems: PurchaseItem[] = [
         {
-          name: editingPurchase.items[0]?.name || 'Baguigold',
+          name: matchesFilter ? firstItemName : filterKw,
           quantity: editingPurchase.totalQuantity || 1,
           unitPrice: Math.max(0, editAmount) / Math.max(1, editingPurchase.totalQuantity || 1),
           subtotal: Math.max(0, editAmount),
@@ -274,7 +298,7 @@ export function PurchasesView({
       setEditingPurchase(null);
       await onChanged();
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Update failed.' });
+      setEditError(err instanceof Error ? err.message : 'Update failed.');
     } finally {
       setSubmitting(false);
     }
@@ -292,20 +316,23 @@ export function PurchasesView({
     let skippedCount = 0;
 
     try {
+      const seenRefs = new Set<string>();
       for (const row of parsedRows) {
         if (row.error) {
           skippedCount += 1;
           continue;
         }
+        const normRef = row.referenceNumber.trim().toUpperCase();
         const matchedCustomer = customers.find(
           (c) =>
             c.normalizedPhone === normalizePhone(row.customerPhoneOrName) ||
             c.fullName.toLowerCase() === row.customerPhoneOrName.toLowerCase()
         );
-        if (!matchedCustomer || isDuplicateReference(purchases, row.referenceNumber)) {
+        if (!matchedCustomer || seenRefs.has(normRef) || isDuplicateReference(purchases, row.referenceNumber)) {
           skippedCount += 1;
           continue;
         }
+        seenRefs.add(normRef);
 
         await createPurchaseAndRecalculate(
           actor,
@@ -928,6 +955,7 @@ export function PurchasesView({
                   className="w-full px-3 py-2 bg-[#071910] border border-[#1D4A31] rounded-lg text-sm text-[#FAF3E0]"
                 />
               </div>
+              {editError && <p className="text-xs text-red-400">{editError}</p>}
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
